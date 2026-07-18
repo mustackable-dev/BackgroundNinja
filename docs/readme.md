@@ -197,7 +197,7 @@ Here is how you can do this:
         {
             x.GetRequiredService<IGardeningService>().PlantSeeds();
             return Task.CompletedTask;
-        }, RunMode.Thread)
+        }, RunMode.Independent)
     )
 ```
 
@@ -262,9 +262,9 @@ In a BackgroundWorkerService instance, operations are grouped in dedicated execu
     ```
   Operation A and Operation B **will start at the same time**. The worker will await the completion of both before proceeding with other operations.
 
-- ### Thread
+- ### Independent
 
-  In the Thread pool, all operations are executed independently of one another and are not awaited. This mode uses ThreadPool.QueueUserWorkItem to run operations and is the only one that potentially may never have [stragglers](##stragglers). For example:
+  In the `Independent` pool, all operations are executed independently of one another and are not awaited. For example:
 
     ```csharp
         ///Operation A
@@ -272,14 +272,14 @@ In a BackgroundWorkerService instance, operations are grouped in dedicated execu
         {
             x.GetRequiredService<IFruitService>().DeliverCoconuts();
             return Task.CompletedTask;
-        }, RunMode.Thread),
+        }, RunMode.Independent),
                 
         ///Operation B
         new BackgroundOperation(TimeSpan.FromSeconds(5), x =>
         {
             x.GetRequiredService<IFruitService>().DeliverOranges();
             return Task.CompletedTask;
-        }, RunMode.Thread)
+        }, RunMode.Independet)
     ```
   
     The background worker will add the tasks to the ThreadPool, which will handle their execution (ideally, they would start immediately). While this method theoretically ensures the strictest possible adherence to the BackgroundOperation's schedule, **it could potentially be very resource-intensive and lead to thread exhaustion**. Use with caution!
@@ -300,7 +300,7 @@ No, tasks are separated into different execution pools when the BackgroundWorker
 
 ## Stragglers
 
-If one of your operations takes too long to complete, it may derail the scheduled execution of other operations in the same pool (except if you are using the [Thread](###thread) pool).
+If one of your operations takes too long to complete, it may derail the scheduled execution of other operations in the same pool (except if you are using the [Independent](###independent) pool).
 
 Operations that missed their schedule due to prolonged execution (of other operations or themselves) will be referred as ***stragglers*** in this section.
 

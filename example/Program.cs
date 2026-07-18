@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using BackgroundNinja;
 using Microsoft.Extensions.Caching.Memory;
 using Extensions;
@@ -13,25 +14,25 @@ builder.Services
         new BackgroundOperation("*/2 * * * *", x =>
         {
             x.GetRequiredService<ILogger<BackgroundOperation>>().LogInformation("[{Timestamp}]: Sequential - Every 2 Minutes", DateTime.UtcNow.ToString("s"));
-            x.GetRequiredService<IMemoryCache>().IncrementEntry("seq2min");
+            x.GetRequiredService<IMemoryCache>().IncrementEntry(Counter.SequentialEvery2Minutes);
             return Task.CompletedTask;
         }),
         new BackgroundOperation(TimeSpan.FromSeconds(7), x =>
         {
             x.GetRequiredService<ILogger<BackgroundOperation>>().LogInformation("[{Timestamp}]: Sequential - Every 7 Seconds", DateTime.UtcNow.ToString("s"));
-            x.GetRequiredService<IMemoryCache>().IncrementEntry("seq7sec");
+            x.GetRequiredService<IMemoryCache>().IncrementEntry(Counter.SequentialEvery7Seconds);
             return Task.CompletedTask;
         }),
         new BackgroundOperation(TimeSpan.FromSeconds(5), x =>
         {
             x.GetRequiredService<ILogger<BackgroundOperation>>().LogInformation("[{Timestamp}]: Parallel - Every 5 Seconds Instance 1", DateTime.UtcNow.ToString("s"));
-            x.GetRequiredService<IMemoryCache>().IncrementEntry("par5sec1");
+            x.GetRequiredService<IMemoryCache>().IncrementEntry(Counter.ParallelEvery5SecondsInstance1);
             return Task.CompletedTask;
         }, RunMode.Parallel),
         new BackgroundOperation(TimeSpan.FromSeconds(5), x =>
         {
             x.GetRequiredService<ILogger<BackgroundOperation>>().LogInformation("[{Timestamp}]: Parallel - Every 5 Seconds Instance 2", DateTime.UtcNow.ToString("s"));
-            x.GetRequiredService<IMemoryCache>().IncrementEntry("par5sec2");
+            x.GetRequiredService<IMemoryCache>().IncrementEntry(Counter.ParallelEvery5SecondsInstance2);
             return Task.CompletedTask;
         }, RunMode.Parallel)
     )
@@ -40,17 +41,18 @@ builder.Services
     .AddKeyedBackgroundWorker(1,
         new ("*/30 * * * * *", true, x =>
         {
-            x.GetRequiredService<ILogger<BackgroundOperation>>().LogInformation("[{Timestamp}]: Thread - Every 30th Second", DateTime.UtcNow.ToString("s"));
-            x.GetRequiredService<IMemoryCache>().IncrementEntry("thr30sec");
+            x.GetRequiredService<ILogger<BackgroundOperation>>().LogInformation("[{Timestamp}]: Independent - Every 30th Second", DateTime.UtcNow.ToString("s"));
+            x.GetRequiredService<IMemoryCache>().IncrementEntry(Counter.IndependentEvery30ThSecond);
             return Task.CompletedTask;
-        }, RunMode.Thread),
+        }, RunMode.Independent),
         new ("28 13 * * *", TimeZoneInfo.FindSystemTimeZoneById("Europe/Sofia"), x =>
         {
             x.GetRequiredService<ILogger<BackgroundOperation>>().LogInformation("[{Timestamp}]: Sequential - 13:28 With Timezone", DateTime.UtcNow.ToString("s"));
-            x.GetRequiredService<IMemoryCache>().IncrementEntry("seq13:28tz");
+            x.GetRequiredService<IMemoryCache>().IncrementEntry(Counter.Sequential1328SofiaTime);
             return Task.CompletedTask;
         })
-    );
+    )
+    .ConfigureHttpJsonOptions(x => x.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
 builder.Host.ConfigureHostOptions(x =>
     x.BackgroundServiceExceptionBehavior = BackgroundServiceExceptionBehavior.Ignore);
@@ -82,13 +84,9 @@ app.MapPost("/Workers/{id}",
         })
     .WithDescription("Starts a keyed worker registered with the specified id.");
 
-app.MapGet("/Counters/{id}",
-        (string id, IMemoryCache cache) =>
-        {
-            int result = cache.GetIncrementedEntry(id);
-            if (result == -1) return Results.NotFound();
-            return Results.Ok(result);
-        })
+app.MapGet("Workers/Counters",
+        (IMemoryCache cache) =>
+            Results.Ok(Enum.GetValues<Counter>().ToDictionary(x => x, cache.GetIncrementedEntry)))
     .WithDescription("Retrieves the value of a counter with the specified id from the memory cache.");
 
 await app.RunAsync();
@@ -96,16 +94,26 @@ await app.RunAsync();
 
 namespace Extensions
 {
-    public static class ExtensionMethods
+    internal static class ExtensionMethods
     {
-        public static void IncrementEntry(this IMemoryCache cache, string key)
+        public static void IncrementEntry(this IMemoryCache cache, Counter key)
         {
             cache.TryGetValue(key, out int count);
             count++;
             cache.Set(key, count);
         }
 
-        public static int GetIncrementedEntry(this IMemoryCache cache, string key) =>
-            cache.TryGetValue(key, out int count) ? count : -1;
+        public static int GetIncrementedEntry(this IMemoryCache cache, Counter key) =>
+            cache.TryGetValue(key, out int count) ? count : 0;
     }
+}
+
+internal enum Counter
+{
+    SequentialEvery2Minutes,
+    SequentialEvery7Seconds,
+    ParallelEvery5SecondsInstance1,
+    ParallelEvery5SecondsInstance2,
+    IndependentEvery30ThSecond,
+    Sequential1328SofiaTime,
 }

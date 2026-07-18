@@ -9,7 +9,7 @@ namespace BackgroundNinjaTests;
 public class BackgroundWorkerServiceTests(WorkerTestsFixture fixture)
 {
     [Theory]
-    [InlineData(RunMode.Thread)]
+    [InlineData(RunMode.Independent)]
     [InlineData(RunMode.Parallel)]
     [InlineData(RunMode.Sequential)]
     public async Task ExecuteAsync_SingleRunModeOperations_ShouldRunToSchedule(RunMode mode)
@@ -119,7 +119,7 @@ public class BackgroundWorkerServiceTests(WorkerTestsFixture fixture)
                 {
                     x.GetRequiredService<IMemoryCache>().AddOccurence("15");
                     return Task.CompletedTask;
-                }, RunMode.Thread),
+                }, RunMode.Independent),
                 new(cronEveryMinute, x =>
                 {
                     x.GetRequiredService<IMemoryCache>().AddOccurence("Every Minute");

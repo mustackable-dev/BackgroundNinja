@@ -10,17 +10,22 @@ namespace BackgroundNinja
     {
         private readonly WorkerPool[] _pools;
         private readonly IServiceScopeFactory _scopeFactory;
-
+        private readonly TimeProvider _timeProvider;
+        
         /// <summary>
         /// This is the constructor for the main worker service.
         /// </summary>
-        public BackgroundWorkerService(IEnumerable<BackgroundOperation> operations, IServiceScopeFactory scopeFactory)
+        public BackgroundWorkerService(
+            IEnumerable<BackgroundOperation> operations,
+            IServiceScopeFactory scopeFactory,
+            [FromKeyedServices(Constants.InternalTimeProviderName)] TimeProvider timeProvider)
         {
             _scopeFactory = scopeFactory;
-            _pools = operations.Select(x=>new ScheduledOperation(x))
+            _pools = operations.Select(x=>new ScheduledOperation(x, timeProvider))
                                .GroupBy(x => x.Mode)
                                .Select(x => new WorkerPool(x.Key, x.ToArray()))
                                .ToArray();
+            _timeProvider = timeProvider;
         }
         
         /// <summary>
@@ -35,6 +40,8 @@ namespace BackgroundNinja
             {
                 return;
             }
+
+            DateTimeOffset? earliestNotification = null;
             do
             {
                 switch (pool.Mode)
@@ -44,39 +51,35 @@ namespace BackgroundNinja
                             using IServiceScope scope = _scopeFactory.CreateScope();
                             foreach (ScheduledOperation operation in pool.Operations.Where(x=>x.ShouldRun))
                             {
-                                operation.LastRun = DateTime.UtcNow;
+                                operation.LastRun = _timeProvider.GetUtcNow();
                                 await operation.OperationFactory(scope.ServiceProvider);
                             }
+                            break;
                         }
-                        break;
-                    
                     case RunMode.Parallel:
                         {
                             using IServiceScope scope = _scopeFactory.CreateScope();
                             await Task.WhenAll(pool.Operations.Where(x=>x.ShouldRun)
                                 .Select(x =>
                                 {
-                                    x.LastRun = DateTime.UtcNow;
+                                    x.LastRun = _timeProvider.GetUtcNow();
                                     return x.OperationFactory(scope.ServiceProvider);
                                 })
                                 .ToArray());
+                            break;
                         }
-                        break;
-                    
-                    case RunMode.Thread:
+                    case RunMode.Independent:
                         foreach (ScheduledOperation operation in pool.Operations.Where(x=>x.ShouldRun))
                         {
-                            operation.LastRun = DateTime.UtcNow;
-                            ThreadPool.QueueUserWorkItem(_=>
-                            {
-                                using IServiceScope scope = _scopeFactory.CreateScope();
-                                operation.OperationFactory(scope.ServiceProvider).Wait();
-                            });
+                            operation.LastRun = _timeProvider.GetUtcNow();
+                            using IServiceScope scope = _scopeFactory.CreateScope();
+                            _ = operation.OperationFactory(scope.ServiceProvider);
                         }
                         break;
                 }
-                TimeSpan delay = CalculateNextDelay(pool);
-                await Task.Delay(delay, cancellationToken);
+                earliestNotification = CalculateNextRunTimestamp(earliestNotification, pool);
+                
+                await Task.Delay(earliestNotification.Value - _timeProvider.GetUtcNow(), cancellationToken);
                 
             } while (!cancellationToken.IsCancellationRequested);
         }
@@ -90,10 +93,11 @@ namespace BackgroundNinja
                 operation.ShouldRun = false;
             await base.StopAsync(cancellationToken);
         }
-        private static TimeSpan CalculateNextDelay(WorkerPool pool)
+        
+        private DateTimeOffset CalculateNextRunTimestamp(DateTimeOffset? calculationStart, WorkerPool pool)
         {
-            DateTime calculationStart = DateTime.UtcNow;
-            DateTime earliestRun = DateTime.MaxValue;
+            calculationStart ??= _timeProvider.GetUtcNow();
+            DateTimeOffset earliestRun = DateTimeOffset.MaxValue;
             bool stragglersFound = false;
             foreach (ScheduledOperation operation in pool.Operations)
             {
@@ -138,7 +142,7 @@ namespace BackgroundNinja
                 }
             }
             
-            return stragglersFound ? TimeSpan.Zero : earliestRun - DateTime.UtcNow;
+            return stragglersFound ? _timeProvider.GetUtcNow() : earliestRun;
         }
         
         //Unlike operations scheduled with a Cron expression, operations scheduled with
@@ -150,7 +154,7 @@ namespace BackgroundNinja
         {
             foreach (int[] group in pool.CycleSpanOperationsSyncIndexMaps)
             {
-                DateTime earliestRun = pool.Operations.Where((_, i)=>Array.Exists(group, x=> x==i))
+                DateTimeOffset earliestRun = pool.Operations.Where((_, i)=>Array.Exists(group, x=> x==i))
                                            .Select(x=>x.NextRun)
                                            .Min();
                 

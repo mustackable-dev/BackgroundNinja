@@ -21,8 +21,13 @@ public static class ExtensionMethods
     /// <returns></returns>
     public static IServiceCollection AddBackgroundWorker(this IServiceCollection services, params BackgroundOperation[] operations)
     {
-        services.AddSingleton<IHostedService, BackgroundWorkerService>(x => 
-            new(operations, x.GetRequiredService<IServiceScopeFactory>()));
+        services
+            .AddTimeProvider()
+            .AddSingleton<IHostedService, BackgroundWorkerService>(x => 
+                new(
+                    operations,
+                    x.GetRequiredService<IServiceScopeFactory>(),
+                    x.GetRequiredKeyedService<TimeProvider>(Constants.InternalTimeProviderName)));
         return services;
     }
     
@@ -37,10 +42,20 @@ public static class ExtensionMethods
     /// <returns></returns>
     public static IServiceCollection AddKeyedBackgroundWorker(this IServiceCollection services, object? key, params BackgroundOperation[] operations)
     {
-        services.AddKeyedSingleton<BackgroundWorkerService>(key, (x, _) => 
-            new(operations, x.GetRequiredService<IServiceScopeFactory>()));
+        services
+            .AddTimeProvider()
+            .AddKeyedSingleton<BackgroundWorkerService>(key, (x, _) => 
+                new(
+                    operations,
+                    x.GetRequiredService<IServiceScopeFactory>(),
+                    x.GetRequiredKeyedService<TimeProvider>(Constants.InternalTimeProviderName)));
+        
         services.AddSingleton<IHostedService, BackgroundWorkerService>(x=>
             x.GetRequiredKeyedService<BackgroundWorkerService>(key));
+        
         return services;
     }
+
+    private static IServiceCollection AddTimeProvider(this IServiceCollection services)
+        => services.AddKeyedSingleton(Constants.InternalTimeProviderName, TimeProvider.System);
 }
