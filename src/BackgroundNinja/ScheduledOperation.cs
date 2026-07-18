@@ -30,7 +30,7 @@ internal class ScheduledOperation : BackgroundOperation
         NextRun = cron.GetNextOccurrence(_timeProvider.GetUtcNow(), CronTimeZone) ?? DateTimeOffset.MaxValue;
             
         //Occasionally, we might run into a millisecond difference issue that causes
-        //the Cronos to return the occurence which is one behind the one we are
+        //Cronos to return the occurence before the one we are
         //interested in. Since the minimum level of precision is seconds, not
         //milliseconds, we do the check below to catch these cases and use the
         //right occurence.

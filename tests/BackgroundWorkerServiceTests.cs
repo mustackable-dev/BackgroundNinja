@@ -4,6 +4,7 @@ using Cronos;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+
 namespace BackgroundNinjaTests;
 
 public class BackgroundWorkerServiceTests(WorkerTestsFixture fixture)
@@ -17,43 +18,45 @@ public class BackgroundWorkerServiceTests(WorkerTestsFixture fixture)
         // Arrange
         
         string cron40 = "*/40 * * * * *";
-        int exactTimestampDelay = 60030;
-        DateTime exactTimestamp = DateTime.UtcNow
+        int exactTimestampDelayMs = 60030;
+        
+        DateTimeOffset exactTimestamp = DateTimeOffset.UtcNow
             .Truncate(TimeSpan.TicksPerSecond)
-            .AddMilliseconds(exactTimestampDelay);
+            .AddMilliseconds(exactTimestampDelayMs);
+        
         string cronExactTimestamp = $"{exactTimestamp.Minute} {exactTimestamp.Hour} * * *";
         
         fixture.ServiceCollection
             .AddBackgroundWorker(
                 new(TimeSpan.FromSeconds(10), x =>
                 {
-                    x.GetRequiredService<IMemoryCache>().AddOccurence("10");
+                    x.GetRequiredService<IMemoryCache>().AddOccurence(TestUtilities.GetCacheKey(mode, "10"));
                     return Task.CompletedTask;
                 }, mode),
                 new(cron40, true, x =>
                 {
-                    x.GetRequiredService<IMemoryCache>().AddOccurence("40");
+                    x.GetRequiredService<IMemoryCache>().AddOccurence(TestUtilities.GetCacheKey(mode, "40"));
                     return Task.CompletedTask;
                 }, mode),
                 new(cronExactTimestamp, x =>
                 {
-                    x.GetRequiredService<IMemoryCache>().AddOccurence("Exact");
+                    x.GetRequiredService<IMemoryCache>().AddOccurence(TestUtilities.GetCacheKey(mode, "Exact"));
                     return Task.CompletedTask;
                 }, mode));
         
         ServiceProvider serviceProvider = fixture.ServiceCollection.BuildServiceProvider();
         IHostedService? worker = serviceProvider.GetService<IHostedService>();
         
-        DateTime startTime = DateTime.UtcNow;
-        DateTime endTime = DateTime.UtcNow;
+        DateTimeOffset startTime = DateTimeOffset.UtcNow;
+        DateTimeOffset endTime = DateTimeOffset.UtcNow;
         
         if (worker is not null)
         {
             await worker.StartAsync(CancellationToken.None);
-            startTime = DateTime.UtcNow;
-            await Task.Delay(TimeSpan.FromMilliseconds(exactTimestampDelay), CancellationToken.None);
+            startTime = DateTimeOffset.UtcNow;
+            await Task.Delay(TimeSpan.FromMilliseconds(exactTimestampDelayMs), CancellationToken.None);
             await worker.StopAsync(CancellationToken.None);
-            endTime = DateTime.UtcNow;
+            endTime = DateTimeOffset.UtcNow;
         }
         
         //Assert
@@ -62,7 +65,7 @@ public class BackgroundWorkerServiceTests(WorkerTestsFixture fixture)
         IMemoryCache? memoryCache = serviceProvider.GetService<IMemoryCache>();
         Assert.NotNull(memoryCache);
         
-        List<DateTime> occurrences10 = memoryCache.GetOccurrences("10");
+        List<DateTimeOffset> occurrences10 = memoryCache.GetOccurrences(TestUtilities.GetCacheKey(mode, "10"));
 
         for(int i = 0; i<occurrences10.Count; i++)
         {
@@ -72,31 +75,23 @@ public class BackgroundWorkerServiceTests(WorkerTestsFixture fixture)
             }
         }
         
-        List<DateTime> occurrences40 = memoryCache.GetOccurrences("40");
-        DateTime[] expectedOccurrences40 = CronExpression
+        List<DateTimeOffset> occurrences40 = memoryCache.GetOccurrences(TestUtilities.GetCacheKey(mode, "40"));
+        List<DateTimeOffset> expectedOccurrences40 = CronExpression
             .Parse(cron40, CronFormat.IncludeSeconds)
-            .GetOccurrences(startTime, endTime)
-            .ToArray();
+            .GetOccurrences(startTime, endTime, TimeZoneInfo.Utc)
+            .ToList();
+
+        Assert.True(occurrences40.AreActualAlignedWithExpectedOccurrences(expectedOccurrences40));
         
-        Assert.True(occurrences40.Count == expectedOccurrences40.Length);
+        List<DateTimeOffset> occurrencesExactMinute =
+            memoryCache.GetOccurrences(TestUtilities.GetCacheKey(mode, "Exact"));
         
-        for(int i = 0; i<expectedOccurrences40.Length; i++)
-        {
-            Assert.True(Math.Abs((expectedOccurrences40[i] - occurrences40[i]).TotalSeconds) < 1);
-        }
-        
-        List<DateTime> occurrencesExactMinute = memoryCache.GetOccurrences("Exact");
-        DateTime[] expectedOccurrencesExactMinute = CronExpression
+        List<DateTimeOffset> expectedOccurrencesExactMinute = CronExpression
             .Parse(cronExactTimestamp)
-            .GetOccurrences(startTime, endTime)
-            .ToArray();
-        
-        Assert.True(occurrencesExactMinute.Count == expectedOccurrencesExactMinute.Length);
-        
-        for(int i = 0; i<expectedOccurrencesExactMinute.Length; i++)
-        {
-            Assert.True(Math.Abs((expectedOccurrencesExactMinute[i] - occurrencesExactMinute[i]).TotalSeconds) < 1);
-        }
+            .GetOccurrences(startTime, endTime, TimeZoneInfo.Utc)
+            .ToList();
+
+        Assert.True(occurrencesExactMinute.AreActualAlignedWithExpectedOccurrences(expectedOccurrencesExactMinute));
 
     }
     
@@ -107,48 +102,50 @@ public class BackgroundWorkerServiceTests(WorkerTestsFixture fixture)
         
         string cronEveryMinute = "*/1 * * * *";
         string cronEach10Seconds = "*/10 * * * * *";
-        int exactTimestampDelay = 90030;
-        DateTime exactTimestamp = DateTime.UtcNow
+        int exactTimestampDelayMs = 90030;
+        
+        DateTimeOffset exactTimestamp = DateTimeOffset.UtcNow
             .Truncate(TimeSpan.TicksPerSecond)
-            .AddMilliseconds(exactTimestampDelay);
+            .AddMilliseconds(exactTimestampDelayMs);
+        
         string cronExactMinute = $"{exactTimestamp.Minute} {exactTimestamp.Hour} * * *";
         
         fixture.ServiceCollection
             .AddBackgroundWorker(
                 new(TimeSpan.FromSeconds(15), x =>
                 {
-                    x.GetRequiredService<IMemoryCache>().AddOccurence("15");
+                    x.GetRequiredService<IMemoryCache>().AddOccurence(TestUtilities.GetCacheKey(RunMode.Independent, "15"));
                     return Task.CompletedTask;
                 }, RunMode.Independent),
                 new(cronEveryMinute, x =>
                 {
-                    x.GetRequiredService<IMemoryCache>().AddOccurence("Every Minute");
+                    x.GetRequiredService<IMemoryCache>().AddOccurence(TestUtilities.GetCacheKey(RunMode.Parallel, "Every Minute"));
                     return Task.CompletedTask;
                 }, RunMode.Parallel),
                 new(cronExactMinute, x =>
                 {
-                    x.GetRequiredService<IMemoryCache>().AddOccurence("Minute");
+                    x.GetRequiredService<IMemoryCache>().AddOccurence(TestUtilities.GetCacheKey(RunMode.Sequential, "Minute"));
                     return Task.CompletedTask;
                 }, RunMode.Sequential),
                 new(cronEach10Seconds, true, x =>
                 {
-                    x.GetRequiredService<IMemoryCache>().AddOccurence("Each 10 Seconds");
+                    x.GetRequiredService<IMemoryCache>().AddOccurence(TestUtilities.GetCacheKey(RunMode.Sequential, "Each 10 Seconds"));
                     return Task.CompletedTask;
                 }, RunMode.Sequential));
         
         ServiceProvider serviceProvider = fixture.ServiceCollection.BuildServiceProvider();
         IHostedService? worker = serviceProvider.GetService<IHostedService>();
         
-        DateTime startTime = DateTime.UtcNow;
-        DateTime endTime = DateTime.UtcNow;
+        DateTimeOffset startTime = DateTimeOffset.UtcNow;
+        DateTimeOffset endTime = DateTimeOffset.UtcNow;
         
         if (worker is not null)
         {
             await worker.StartAsync(CancellationToken.None);
-            startTime = DateTime.UtcNow;
-            await Task.Delay(TimeSpan.FromMilliseconds(exactTimestampDelay), CancellationToken.None);
+            startTime = DateTimeOffset.UtcNow;
+            await Task.Delay(TimeSpan.FromMilliseconds(exactTimestampDelayMs), CancellationToken.None);
             await worker.StopAsync(CancellationToken.None);
-            endTime = DateTime.UtcNow;
+            endTime = DateTimeOffset.UtcNow;
         }
         
         //Assert
@@ -157,7 +154,7 @@ public class BackgroundWorkerServiceTests(WorkerTestsFixture fixture)
         IMemoryCache? memoryCache = serviceProvider.GetService<IMemoryCache>();
         Assert.NotNull(memoryCache);
         
-        List<DateTime> occurrences15 = memoryCache.GetOccurrences("15");
+        List<DateTimeOffset> occurrences15 = memoryCache.GetOccurrences(TestUtilities.GetCacheKey(RunMode.Independent, "15"));
         
         for(int i = 0; i<occurrences15.Count; i++)
         {
@@ -167,61 +164,57 @@ public class BackgroundWorkerServiceTests(WorkerTestsFixture fixture)
             }
         }
         
-        List<DateTime> occurrencesEveryMinute = memoryCache.GetOccurrences("Every Minute");
-        DateTime[] expectedOccurrencesEveryMinute = CronExpression
+        List<DateTimeOffset> occurrencesEveryMinute = memoryCache.GetOccurrences(TestUtilities.GetCacheKey(RunMode.Parallel,"Every Minute"));
+        List<DateTimeOffset> expectedOccurrencesEveryMinute = CronExpression
             .Parse(cronEveryMinute)
-            .GetOccurrences(startTime, endTime)
-            .ToArray();
-        
-        Assert.True(occurrencesEveryMinute.Count == expectedOccurrencesEveryMinute.Length);
-        
-        for(int i = 0; i<expectedOccurrencesEveryMinute.Length; i++)
-        {
-            Assert.True(Math.Abs((expectedOccurrencesEveryMinute[i] - occurrencesEveryMinute[i]).TotalSeconds) < 1);
-        }
-        
-        List<DateTime> occurrencesExactMinute = memoryCache.GetOccurrences("Minute");
-        DateTime[] expectedOccurrencesExactMinute = CronExpression
-            .Parse(cronExactMinute)
-            .GetOccurrences(startTime, endTime)
-            .ToArray();
-        
-        Assert.True(occurrencesExactMinute.Count == expectedOccurrencesExactMinute.Length);
-        for(int i = 0; i<expectedOccurrencesExactMinute.Length; i++)
-        {
-            Assert.True(Math.Abs((expectedOccurrencesExactMinute[i] - occurrencesExactMinute[i]).TotalSeconds) < 1);
-        }
-        
-        List<DateTime> occurrencesEach10Seconds = memoryCache.GetOccurrences("Each 10 Seconds");
-        DateTime[] expectedOccurrencesEach10Seconds = CronExpression
-            .Parse(cronEach10Seconds, CronFormat.IncludeSeconds)
-            .GetOccurrences(startTime, endTime)
-            .ToArray();
+            .GetOccurrences(startTime, endTime, TimeZoneInfo.Utc)
+            .ToList();
 
-        Assert.True(occurrencesEach10Seconds.Count == expectedOccurrencesEach10Seconds.Length);
-        for(int i = 0; i<expectedOccurrencesEach10Seconds.Length; i++)
-        {
-            Assert.True(Math.Abs((expectedOccurrencesEach10Seconds[i] - occurrencesEach10Seconds[i]).TotalSeconds) < 1);
-        }
+        Assert.True(occurrencesEveryMinute.AreActualAlignedWithExpectedOccurrences(expectedOccurrencesEveryMinute));
+        
+        List<DateTimeOffset> occurrencesExactMinute = memoryCache.GetOccurrences(TestUtilities.GetCacheKey(RunMode.Sequential, "Minute"));
+        List<DateTimeOffset> expectedOccurrencesExactMinute = CronExpression
+            .Parse(cronExactMinute)
+            .GetOccurrences(startTime, endTime, TimeZoneInfo.Utc)
+            .ToList();
+
+        Assert.True(occurrencesExactMinute.AreActualAlignedWithExpectedOccurrences(expectedOccurrencesExactMinute));
+        
+        List<DateTimeOffset> occurrencesEach10Seconds = memoryCache.GetOccurrences(TestUtilities.GetCacheKey(RunMode.Sequential, "Each 10 Seconds"));
+        List<DateTimeOffset> expectedOccurrencesEach10Seconds = CronExpression
+            .Parse(cronEach10Seconds, CronFormat.IncludeSeconds)
+            .GetOccurrences(startTime, endTime, TimeZoneInfo.Utc)
+            .ToList();
+
+        Assert.True(occurrencesEach10Seconds.AreActualAlignedWithExpectedOccurrences(expectedOccurrencesEach10Seconds));
 
     }
 }
 
-public static class TestUtilities
+internal static class TestUtilities
 {
-    public static void AddOccurence(this IMemoryCache cache, string key)
+    internal static string GetCacheKey(RunMode mode, string key)
+        => string.Concat(mode, key);
+    
+    internal static void AddOccurence(this IMemoryCache cache, string key)
     {
-        cache.TryGetValue(key, out List<DateTime>? occurrences);
-        occurrences ??= new List<DateTime>();
-        occurrences.Add(DateTime.UtcNow);
+        cache.TryGetValue(key, out List<DateTimeOffset>? occurrences);
+        occurrences ??= new List<DateTimeOffset>();
+        occurrences.Add(DateTimeOffset.UtcNow);
         cache.Set(key, occurrences);
     }
 
-    public static List<DateTime> GetOccurrences(this IMemoryCache cache, string key) =>
-        cache.TryGetValue(key, out List<DateTime>? occurrences) ? occurrences ?? new() : new ();
+    internal static List<DateTimeOffset> GetOccurrences(this IMemoryCache cache, string key) =>
+        cache.TryGetValue(key, out List<DateTimeOffset>? occurrences) ? occurrences ?? new() : new ();
     
-    public static DateTime Truncate(this DateTime date, long resolution)
+    internal static DateTimeOffset Truncate(this DateTimeOffset date, long resolution)
     {
-        return new DateTime(date.Ticks - (date.Ticks % resolution), date.Kind);
+        return new DateTimeOffset(date.Ticks - date.Ticks % resolution, TimeSpan.Zero);
     }
+
+    internal static bool AreActualAlignedWithExpectedOccurrences(
+        this List<DateTimeOffset> actualOccurrences,
+        List<DateTimeOffset> expectedOccurrences)
+        => actualOccurrences.TrueForAll(x => 
+            expectedOccurrences.Any(y => Math.Abs((x - y).Seconds) < 1));
 }

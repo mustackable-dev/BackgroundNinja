@@ -1,5 +1,4 @@
 ﻿using BackgroundNinja;
-using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
@@ -37,5 +36,20 @@ public class ExtensionMethodsTests
         BackgroundWorkerService? worker = serviceProvider.GetKeyedService<BackgroundWorkerService>("test");
             
         Assert.NotNull(worker);
+    }
+    [Fact]
+    public void AddBackgroundWorker_ShouldRegisterKeyedTimeProvider_TimeProviderIsRegistered()
+    {
+        // Arrange
+        ServiceCollection serviceCollection = new();
+        serviceCollection.AddKeyedBackgroundWorker(
+            "test",
+            new BackgroundOperation(TimeSpan.FromMinutes(10), x => Task.CompletedTask));
+        ServiceProvider serviceProvider = serviceCollection.BuildServiceProvider();
+        
+        // Assert
+        TimeProvider? timeProvider = serviceProvider.GetKeyedService<TimeProvider>(Constants.InternalTimeProviderName);
+            
+        Assert.NotNull(timeProvider);
     }
 }

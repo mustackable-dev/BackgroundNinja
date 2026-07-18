@@ -8,7 +8,7 @@ It is a lightweight and performant package with a simple and flexible API.
 
 ## Quick Start
 
-Use the IServiceProvider extension to register the background worker to your service collection.
+Use the `IServiceProvider` extension to register the background worker to your service collection.
 
 Here is how you can add a worker that logs a message every 60 seconds:
 
@@ -57,19 +57,19 @@ More examples can be seen in the minimal API example [here](https://github.com/m
 
 ## Scheduling
 
-There are two ways to define execution schedule of a BackgroundOperation:
+There are two ways to define the execution schedule of a `BackgroundOperation`:
 
-### Using a TimeSpan
+### Using a `TimeSpan`
 
-Using a TimeSpan is simple and effective, it will cover most of your needs. The cycle begins with the moment the background worker is initialized.
+Using a `TimeSpan` is simple and effective, it will cover most of your needs. The cycle begins with the moment the background worker is initialized.
 
-All background tasks with the same TimeSpan and within the same [Run Mode](##Run Modes) pool will run in the same batch.
+All background tasks with the same `TimeSpan` and within the same [Run Mode](##Run Modes) pool will run in the same batch.
 
 ### Using a Cron expression
 
-Using a Cron expression is an advanced, but extremely flexible and powerful option for scheduling.
+Using a Cron expression is an advanced, but flexible and powerful option for scheduling.
 
-It is the recommended way to schedule a background operation, if precise execution times are important for your project. Cron schedules are deterministic, unlike the current TimeSpan schedules.
+It is the recommended way to schedule a background operation, if precise execution times are important for your project. Cron schedules are deterministic, unlike the `TimeSpan` schedules.
 
 You can read more about Cron [here](https://en.wikipedia.org/wiki/Cron). Some examples:
 
@@ -85,7 +85,7 @@ You can read more about Cron [here](https://en.wikipedia.org/wiki/Cron). Some ex
 
 When running Cron jobs at a specific time of the day (e.g. 14:15), it is important to specify a time zone for the Cron expression.
 
-BackgroundOperation offers constructors which take in a TimeZoneInfo as an additional parameter. For example:
+`BackgroundOperation` offers constructors which take in a `TimeZoneInfo` as an additional parameter. For example:
 
 ```csharp
 new BackgroundOperation(
@@ -97,17 +97,17 @@ new BackgroundOperation(
         })
 ```
 
-More information on the ```TimeZoneInfo.FindSystemTimeZoneById```, see [here](https://learn.microsoft.com/en-us/dotnet/api/system.timezoneinfo.findsystemtimezonebyid).
+Read [here](https://learn.microsoft.com/en-us/dotnet/api/system.timezoneinfo.findsystemtimezonebyid) for more information on `TimeZoneInfo.FindSystemTimeZoneById`.
 
 Daylight savings time is automatically taken into account, no need to do anything extra.
 
-#### Seconds support
+#### Seconds Support
 
 BackgroundNinja uses [Cronos](https://github.com/HangfireIO/Cronos) for cron expression parsing, which optionally allows seconds precision, instead of the standard minutes precision.
 
 More information about the syntax can be found [here](https://github.com/HangfireIO/Cronos?tab=readme-ov-file#cron-format).
 
-You can instantiate a BackgroundOperation that will run every 30th second via a cron schedule with seconds precision like this:
+You can instantiate a `BackgroundOperation` that will run every 30th second via a cron schedule with seconds precision like this:
 
 ```csharp
 new BackgroundOperation(
@@ -122,7 +122,7 @@ new BackgroundOperation(
 
 ## Multiple Operations
 
-You have probably already noticed that the AddBackgroundWorker method takes in an array of BackgroundOperation, instead of just one.
+You have probably already noticed that the `AddBackgroundWorker` method takes in an array of `BackgroundOperation`, instead of just one.
 
 While it is perfectly valid to do this:
 
@@ -169,19 +169,17 @@ This is easily achievable with BackgroundNinja:
 
 ```
 
-This approach provides you with a lot more flexibility for scheduling, control as well as for error handling.
-
-With no performance penalty!
+This approach provides you with a lot more flexibility for scheduling, control and error handling.
 
 ## Multiple workers
 
 If you application design demands it (or if you just want better separation of concerns), you can easily add multiple background workers to your application.
 
-This is possible by calling the extension method ```AddBackgroundWorker``` multiple times.
+This is possible by calling the extension method `AddBackgroundWorker` multiple times.
 
-Each BackgroundWorkerService is registered as a singleton instance of an IHostedService to get around the current limitation of registering multiple instances of the same implementation of IHostedService (more information [here](https://github.com/dotnet/runtime/issues/38751)).
+Each `BackgroundWorkerService` is registered as a singleton instance of an `IHostedService` to get around the current limitation of registering multiple instances of the same implementation of `IHostedService` (more information [here](https://github.com/dotnet/runtime/issues/38751)).
 
-If the provided extensions methods for registering the background workers do not fit your needs, you can register them in any manner your prefer - the BackgroundWorkerService class is public 👍
+If the provided extensions methods for registering the background workers do not fit your needs, you can register them in any manner your prefer - the `BackgroundWorkerService` class is public.
 
 ### Keyed workers
 
@@ -216,13 +214,13 @@ More examples can be seen in the minimal API example [here](https://github.com/m
 
 ## Run Modes
 
-The RunMode parameter in the BackgroundOperation constructors give you more fine-grained control over how exactly each operation is executed in the worker.
+The RunMode parameter in the `BackgroundOperation` constructors give you more fine-grained control over how exactly each operation is executed in the worker.
 
-In a BackgroundWorkerService instance, operations are grouped in dedicated execution pools, based on their Run mode. Here are the execution pools:
+In a `BackgroundWorkerService` instance, operations are grouped in dedicated execution pools, based on their `RunMode`. Here are the execution pools:
 
 - ### Sequential (Default)
 
-    In the Sequential pool, operations with identical schedules are executed one at a time in a sequence. The execution order depends on the definition order during the registration of the BackgroundWorkerService. For example:
+    In the Sequential pool, operations with identical schedules are executed one at a time in a sequence. The execution order depends on the definition order during the registration of the `BackgroundWorkerService`. For example:
 
     ```csharp
         ///Operation A
@@ -282,7 +280,7 @@ In a BackgroundWorkerService instance, operations are grouped in dedicated execu
         }, RunMode.Independet)
     ```
   
-    The background worker will add the tasks to the ThreadPool, which will handle their execution (ideally, they would start immediately). While this method theoretically ensures the strictest possible adherence to the BackgroundOperation's schedule, **it could potentially be very resource-intensive and lead to thread exhaustion**. Use with caution!
+    The background worker will fire up the tasks and let them run without awaiting them. While this method theoretically ensures the strictest possible adherence to the `BackgroundOperation`'s schedule, **it could potentially be very resource-intensive and lead to thread exhaustion**. Use with caution!
 
 #### Run Modes FAQ:
 
@@ -292,11 +290,11 @@ If your worker started at exactly 00:00:00, they will be.
 
 However, as far as BackgroundNinja is concerned, equality on schedule is established based on equality in the scheduling parameter.
 
-To put it another way, if TimeSpan scheduling is apples, Cron scheduling is oranges. You can compare an apple only to another apple, but not to an orange (even if the orange is also round and green 😃 🐷).
+To put it another way, if `TimeSpan` scheduling is apples, Cron scheduling is oranges. You can compare an apple only to another apple, but not to an orange (even if the orange is also round and green 😃 🐷).
 
 ***Do operations with the same schedule but different Run Mode affect each other?***
 
-No, tasks are separated into different execution pools when the BackgroundWorkerService is instantiated. They do not interfere with each other.
+No, tasks are separated into different execution pools when the `BackgroundWorkerService` is instantiated. They do not interfere with each other.
 
 ## Stragglers
 
@@ -304,11 +302,9 @@ If one of your operations takes too long to complete, it may derail the schedule
 
 Operations that missed their schedule due to prolonged execution (of other operations or themselves) will be referred as ***stragglers*** in this section.
 
-Stragglers are essentially a scheduling problem that the developer can easily resolve by adjusting the operations' schedules. However, you will only notice this problem when it has already happened, and the damages is done.
+Stragglers are essentially a scheduling problem that the developer can easily resolve by adjusting the operations' schedules. However, you will only notice this problem when it has already happened, and the damage is done.
 
 BackgroundNinja will scan for stragglers at the end of every round and will immediately run them once. While this is not a perfect fix, it will at least make sure the operations, which missed their schedule, will run at least once.
-
-Using a logger in your ```operationFactory``` method can help you debug straggler issues. 👍
 
 ## License
 
