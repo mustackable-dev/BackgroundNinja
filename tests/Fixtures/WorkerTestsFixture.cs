@@ -5,5 +5,5 @@ using Microsoft.Extensions.DependencyInjection;
 namespace BackgroundNinjaTests.Fixtures;
 public class WorkerTestsFixture
 {
-    public IServiceCollection ServiceCollection { get; }= (new ServiceCollection()).AddMemoryCache();
+    public IServiceCollection ServiceCollection { get; }= new ServiceCollection().AddMemoryCache();
 }

@@ -5,7 +5,7 @@ namespace BackgroundNinja;
 /// </summary>
 /// <remarks>
 /// Operations are grouped in dedicated execution pools, based on their <see cref="RunMode"/>.
-/// For every mode except <see cref="RunMode.Thread"/>, if an operation
+/// For every mode except <see cref="Independent"/>, if an operation
 /// runs for long enough to cause other operations to miss their schedule, the
 /// <see cref="BackgroundWorkerService"/> will attempt to catch up immediately
 /// on the stragglers' execution.
@@ -29,8 +29,7 @@ public enum RunMode
     /// All operations are executed independently of one another.
     ///
     /// While this mode ensures strict compliance with schedule for each operation,
-    /// you run the risk of ThreadPool starvation, depending on the intensity of
-    /// your app and the executing hardware.
+    /// you run the risk of ThreadPool starvation
     /// </summary>
-    Thread,
+    Independent,
 }
