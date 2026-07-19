@@ -1,5 +1,22 @@
 [![Mustackable](https://avatars.githubusercontent.com/u/200509271?s=96&v=4)](https://mustackable.dev)
 
+<!-- TOC -->
+  * [Intro](#intro)
+  * [Quick Start](#quick-start)
+  * [Scheduling](#scheduling)
+    * [Using a `TimeSpan`](#using-a-timespan)
+    * [Using a Cron expression](#using-a-cron-expression)
+      * [Time Zone Support](#time-zone-support)
+      * [Seconds Support](#seconds-support)
+  * [Multiple Operations](#multiple-operations)
+  * [Multiple workers](#multiple-workers)
+    * [Keyed workers](#keyed-workers)
+  * [Run Modes](#run-modes)
+      * [Run Modes FAQ:](#run-modes-faq)
+  * [Stragglers](#stragglers)
+  * [License](#license)
+<!-- TOC -->
+
 ## Intro
 
 BackgroundNinja is the easiest way to add a background worker to an ASP.NET application.
@@ -61,7 +78,7 @@ There are two ways to define the execution schedule of a `BackgroundOperation`:
 
 ### Using a `TimeSpan`
 
-Using a `TimeSpan` is simple and effective, it will cover most of your needs. The cycle begins with the moment the background worker is initialized.
+Using a `TimeSpan` is simple and effective, it will cover most of your needs. The cycle begins the moment the background worker is initialized.
 
 All background tasks with the same `TimeSpan` and within the same [Run Mode](##Run Modes) pool will run in the same batch.
 
@@ -168,8 +185,6 @@ This is easily achievable with BackgroundNinja:
           })
 
 ```
-
-This approach provides you with a lot more flexibility for scheduling, control and error handling.
 
 ## Multiple workers
 
@@ -290,7 +305,7 @@ If your worker started at exactly 00:00:00, they will be.
 
 However, as far as BackgroundNinja is concerned, equality on schedule is established based on equality in the scheduling parameter.
 
-To put it another way, if `TimeSpan` scheduling is apples, Cron scheduling is oranges. You can compare an apple only to another apple, but not to an orange (even if the orange is also round and green 😃 🐷).
+To put it another way, if `TimeSpan` scheduling is apples, Cron scheduling is oranges. You can compare an apple only to another apple, but not to an orange (even if the orange is green 😃 🐷).
 
 ***Do operations with the same schedule but different Run Mode affect each other?***
 
